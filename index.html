@@ -39,14 +39,14 @@ textarea{width:100%;background:none;border:0;outline:0;resize:none;color:inherit
 <body>
 <aside id="side"><button id="new">＋ Chat baru</button><div id="list"></div></aside>
 <main>
-  <header><button id="menu" aria-label="Riwayat chat">☰</button>StyuGpt</header>
-  <div id="chat"></div>
-  <div id="composer">
-    <div id="chips"></div>
-    <textarea id="input" rows="1" placeholder="Tanya StyuGpt"></textarea>
-    <div class="tools"><button id="bPhoto">📷 Foto</button><button id="bFile">📎 File</button><button id="send">➤ Kirim</button></div>
-    <input type="file" id="photo" accept="image/png,image/jpeg,image/webp,image/heic" multiple hidden>
-    <input type="file" id="file" multiple hidden>
+  <header> < button id = " menu" aria - label = " Riwayat chat " > ☰ </button> StyuGpt </header>  
+  < div  id = " chat " > </div>
+  < div  id = "komposer" >
+    < div  id = " chips " > </div>
+    < textarea  id = "input"  rows = "1"  placeholder = " Tanya StyuGpt" > </textarea>
+    < div  class = "tools" > < button  id = "bPhoto " > 📷 Foto </button> < button id = " bFile " > 📎 File </button> < button id = " send " > ➤ Kirim </button> </div>  
+    < input  type = "file"  id = "photo"  accept = "image/png,image/jpeg,image/webp,image/heic"  multiple  hidden >
+    < input  type = "file"  id ="file" multiple hidden>
   </div>
 </main>
 <script>
@@ -65,35 +65,35 @@ const db = new Promise((ok, no) => {
   r.onsuccess = () => ok(r.result);
   r.onerror = () => no(r.error);
 });
-async function store(mode, fn) {
+fungsi asinkron store(mode, fn) {
   const t = (await db).transaction("chats", mode), q = fn(t.objectStore("chats"));
-  return new Promise((ok, no) => { t.oncomplete = () => ok(q.result); t.onabort = () => no(t.error); });
+  return new Promise((ok, no) => { t.oncomplete = () => ok(q.result); t.onabort = () => no(t.error); });return new Promise((ok, no) => { t.oncomplete = () => ok(q.result); t.onabort = () => no(t.error); });
 }
 
-async function renderList() {
-  const all = await store("readonly", s => s.getAll());
-  $("list").replaceChildren(...all.reverse().map(c => {
-    const row = el("div", "row"), open = el("button", c.id === chat.id ? "on" : "", c.title), del = el("button", "", "🗑");
-    open.onclick = () => { if (busy) return; chat = c; render(); renderList(); $("side").classList.remove("open"); };
-    del.onclick = async () => {
-      if (busy || !confirm("Hapus chat ini?")) return;
-      await store("readwrite", s => s.delete(c.id));
-      if (c.id === chat.id) { chat = newChat(); render(); }
-      renderList();
-    };
-    row.append(open, del);
-    return row;
-  }));
+fungsi asinkron renderList() { function renderList() {
+  const all = await store("readonly", s => s.getAll());const all = await store("readonly", s => s.getAll());
+  $("list").replaceChildren(...all.reverse().map(c => {$("list").replaceChildren(...all.reverse().map(c => {
+    const row = el("div", "row"), open = el("button", c.id === chat.id ? "on" : "", c.title), del = el("button", "", "🗑");const row = el("div", "row"), open = el("button", c.id === chat.id ? "on" : "", c.title), del = el("button", "", "🗑");
+    open.onclick = () => { if (busy) return; chat = c; render(); renderList(); $("side").classList.remove("open"); };open.onclick = () => { if (busy) return; chat = c; render(); renderList(); $("side").classList.remove("open"); };
+    del.onclick = async () => {del.onclick = async () => {
+      jika (sibuk || !konfirmasi("Hapus chat ini?")) kembali;if (busy || !confirm("Hapus chat ini?")) return;
+      await store("readwrite", s => s.delete(c.id));await store("readwrite", s => s.delete(c.id));
+      Jika c.id sama dengan chat.id, maka chat akan dibuat dengan newChat(); render(); }if (c.id === chat.id) { chat = newChat(); render(); }
+      renderList();renderList();
+    };};
+    baris.tambahkan(buka, hapus);row.append(open, del);
+    kembalikan baris;return row;
+  }));}));
 }
 
-const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-const prose = s => esc(s.trim())
-  .replace(/^#{1,6} (.+)$/gm, "<b>$1</b>")
-  .replace(/^(\s*)[*-] /gm, "$1• ")
-  .replace(/\*\*(.+?)\*\*/g, "<b>$1</b>")
-  .replace(/`([^`\n]+)`/g, "<code>$1</code>");
+const esc = s => s.replace(/&/g, "&").replace(/</g, "<").replace(/>/g, ">"); esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const prose = s => esc(s.trim()) prose = s => esc(s.trim())
+  .replace(/^#{1,6} (.+)$/gm, "<b>$1</b>")replace(/^#{1,6} (.+)$/gm, "<b>$1</b>")
+  .replace(/^(\s*)[*-] /gm, "$1• ")replace(/^(\s*)[*-] /gm, "$1• ")
+  .replace(/\*\*(.+?)\*\*/g, "<b>$1</b>")replace(/\*\*(.+?)\*\*/g, "<b>$1</b>")
+  .replace(/`([^`\n]+)`/g, "<code>$1</code>");replace(/`([^`\n]+)`/g, "<code>$1</code>");
 
-const NAMES = {html:"index.html", javascript:"script.js", js:"script.js", python:"main.py", css:"style.css", json:"data.json", php:"index.php", java:"Main.java", bash:"script.sh", sql:"query.sql", cpp:"main.cpp", lua:"script.lua"};
+const NAMES = {html:"index.html", javascript:"script.js", js:"script.js", python:"main.py", css:"style.css", json:"data.json", php:"index.php", java:"Main.java", bash:"script.sh", sql:"query.sql", cpp:"main.cpp", lua:"script.lua"}; NAMES = {html:"index.html", javascript:"script.js", js:"script.js", python:"main.py", css:"style.css", json:"data.json", php:"index.php", java:"Main.java", bash:"script.sh", sql:"query.sql", cpp:"main.cpp", lua:"script.lua"};
 
 function codeBox(info, code) {
   const [lang, name] = info.trim().split(/\s+/);

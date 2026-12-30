@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>StyuGpt</title>
+<style>
+:root{--bg:#fff;--side:#f0f4f9;--text:#1f1f1f;--line:#dde3ea;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#131314;--side:#1e1f20;--text:#e3e3e3;--line:#37393b;color-scheme:dark}}
+*{box-sizing:border-box;margin:0;padding:0}
+body{display:flex;height:100vh;height:100dvh;overflow:hidden;background:var(--bg);color:var(--text);font:16px/1.6 "Google Sans",system-ui,sans-serif}
+button{font:inherit;color:inherit;background:none;border:0;border-radius:18px;padding:4px 10px;cursor:pointer}
+button:hover,.on{background:var(--line)}
+aside{width:270px;flex:none;background:var(--side);padding:12px;overflow-y:auto}
+.row{display:flex;margin-top:4px}
+.row button:first-child{flex:1;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+main{flex:1;min-width:0;display:flex;flex-direction:column}
+header{display:flex;gap:8px;padding:10px 14px;font-size:20px}
+#menu{display:none}
+#chat{flex:1;overflow-y:auto;padding:16px}
+.msg,#hello{max-width:780px;margin:0 auto 22px;overflow-wrap:anywhere}
+.user{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+.bubble{background:var(--side);padding:10px 18px;border-radius:22px 4px 22px 22px;max-width:85%;white-space:pre-wrap}
+.msg img{max-width:220px;border-radius:12px}
+.prose{white-space:pre-wrap}
+#hello{padding-top:18vh;font-size:clamp(28px,6vw,44px);line-height:1.3}
+#hello span{background:linear-gradient(90deg,#4285f4,#9b72cb,#d96570);-webkit-background-clip:text;background-clip:text;color:transparent}
+.box{border:1px solid var(--line);border-radius:12px;margin:10px 0;overflow:hidden}
+.bar{display:flex;align-items:center;gap:4px;padding:4px 8px 4px 14px;background:var(--side);font-size:14px}
+.bar span{margin-right:auto}
+pre{overflow-x:auto;padding:12px;font:13.5px/1.5 ui-monospace,monospace}
+#composer{width:calc(100% - 24px);max-width:780px;margin:0 auto 12px;background:var(--side);border-radius:28px;padding:10px 14px}
+textarea{width:100%;background:none;border:0;outline:0;resize:none;color:inherit;font:inherit;max-height:160px;padding:4px 6px}
+.tools{display:flex;gap:6px}
+#send{margin-left:auto}
+@media(max-width:700px){#menu{display:block}aside{position:fixed;inset:0 auto 0 0;z-index:2;display:none}aside.open{display:block}}
+</style>
+</head>
+<body>
+<aside id="side"><button id="new">＋ Chat baru</button><div id="list"></div></aside>
+<main>
+  <header><button id="menu" aria-label="Riwayat chat">☰</button>StyuGpt</header>
+  <div id="chat"></div>
+  <div id="composer">
+    <div id="chips"></div>
+    <textarea id="input" rows="1" placeholder="Tanya StyuGpt"></textarea>
+    <div class="tools"><button id="bPhoto">📷 Foto</button><button id="bFile">📎 File</button><button id="send">➤ Kirim</button></div>
+    <input type="file" id="photo" accept="image/png,image/jpeg,image/webp,image/heic" multiple hidden>
+    <input type="file" id="file" multiple hidden>
+  </div>
+</main>
+<script>
+// URL Cloudflare Worker
+const WORKER_URL = "https://styugpt.wijayaazka20-a28.workers.dev";
+
+const $ = id => document.getElementById(id);
+const el = (tag, cls = "", text = "") => Object.assign(document.createElement(tag), {className: cls, textContent: text});
+const newChat = () => ({id: Date.now(), title: "", msgs: []});
+let chat = newChat(), files = [], busy = false;
+
+// Riwayat disimpan di IndexedDB (muat foto & file)
+const db = new Promise((ok, no) => {
+  const r = indexedDB.open("styugpt", 1);
+  r.onupgradeneeded = () => r.result.createObjectStore("chats", {keyPath: "id"});
+  r.onsuccess = () => ok(r.result);
+  r.onerror = () => no(r.error);
+});
+async function store(mode, fn) {
+  const t = (await db).transaction("chats", mode), q = fn(t.objectStore("chats"));
+  return new Promise((ok, no) => { t.oncomplete = () => ok(q.result); t.onabort = () => no(t.error); });
+}
+
+async function renderList() {
+  const all = await store("readonly", s => s.getAll());
+  $("list").replaceChildren(...all.reverse().map(c => {
+    const row = el("div", "row"), open = el("button", c.id === chat.id ? "on" : "", c.title), del = el("button", "", "🗑");
+    open.onclick = () => { if (busy) return; chat = c; render(); renderList(); $("side").classList.remove("open"); };
+    del.onclick = async () => {
+      if (busy || !confirm("Hapus chat ini?")) return;
+      await store("readwrite", s => s.delete(c.id));
+      if (c.id === chat.id) { chat = newChat(); render(); }
+      renderList();
+    };
+    row.append(open, del);
+    return row;
+  }));
+}
+
+const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const prose = s => esc(s.trim())
+  .replace(/^#{1,6} (.+)$/gm, "<b>$1</b>")
+  .replace(/^(\s*)[*-] /gm, "$1• ")
+  .replace(/\*\*(.+?)\*\*/g, "<b>$1</b>")
+  .replace(/`([^`\n]+)`/g, "<code>$1</code>");
+
+const NAMES = {html:"index.html", javascript:"script.js", js:"script.js", python:"main.py", css:"style.css", json:"data.json", php:"index.php", java:"Main.java", bash:"script.sh", sql:"query.sql", cpp:"main.cpp", lua:"script.lua"};
+
+function codeBox(info, code) {
+  const [lang, name] = info.trim().split(/\s+/);
+  const file = (name || NAMES[lang.toLowerCase()] || "file.txt").split("/").pop();
+  const box = el("div", "box"), bar = el("div", "bar"), pre = el("pre", "", code);
+  const copy = el("button", "", "Salin"), down = el("button", "", "Unduh");
+  copy.onclick = async () => {
+    await navigator.clipboard.writeText(code);
+    copy.textContent = "Tersalin ✓";
+    setTimeout(() => copy.textContent = "Salin", 1500);
+  };
+  down.onclick = () => {
+    const a = el("a");
+    a.href = URL.createObjectURL(new Blob([code]));
+    a.download = file;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+  bar.append(el("span", "", file), copy, down);
+  box.append(bar, pre);
+  return box;
+}
+
+function bubble(m) {
+  const d = el("div", "msg " + m.role);
+  if (m.role === "user") {
+    for (const a of m.att) {
+      if (a.data && a.mime.startsWith("image/")) {
+        const img = el("img");
+        img.src = `data:${a.mime};base64,${a.data}`;
+        img.alt = a.name;
+        d.append(img);
+      } else d.append(el("small", "", "📎 " + a.name));
+    }
+    if (m.text) d.append(el("div", "bubble", m.text));
+    return d;
+  }
+  const p = m.text.split(/^[ \t]*```([^\n]*)\n([\s\S]*?)^[ \t]*```[ \t]*$/m);
+  for (let i = 0; i < p.length; i += 3) {
+    if (p[i].trim()) {
+      const t = el("div", "prose");
+      t.innerHTML = prose(p[i]);
+      d.append(t);
+    }
+    if (i + 2 < p.length) d.append(codeBox(p[i + 1], p[i + 2]));
+  }
+  return d;
+}
+
+function render() {
+  $("chat").replaceChildren(...chat.msgs.map(bubble));
+  if (!chat.msgs.length) $("chat").innerHTML = '<div id="hello"><span>Halo, saya StyuGpt</span><br>Mau dibantu apa?</div>';
+  $("chat").scrollTop = $("chat").scrollHeight;
+}
+
+const renderChips = () => $("chips").replaceChildren(...files.map((a, i) => {
+  const b = el("button", "", `📎 ${a.name} ✕`);
+  b.onclick = () => { files.splice(i, 1); renderChips(); };
+  return b;
+}));
+
+const toB64 = f => new Promise(ok => {
+  const r = new FileReader();
+  r.onload = () => ok(r.result.split(",")[1]);
+  r.readAsDataURL(f);
+});
+
+async function addFiles(input) {
+  for (const f of input.files) {
+    if (f.size > 7e6) { alert(f.name + ": maksimal 7 MB"); continue; }
+    if (/^image\/(png|jpeg|webp|heic|heif)$|^application\/pdf$/.test(f.type))
+      files.push({name: f.name, mime: f.type, data: await toB64(f)});
+    else if (f.type.startsWith("text/") || /\.(txt|md|csv|json|js|ts|jsx|tsx|html|css|py|java|php|c|cpp|h|go|rs|rb|sh|sql|xml|yml|yaml|log|lua|kt|dart)$/i.test(f.name))
+      files.push({name: f.name, text: await f.text()});
+    else alert(f.name + ": belum didukung. Pakai foto, PDF, atau file teks/kode.");
+  }
+  input.value = "";
+  renderChips();
+}
+
+const toApi = m => ({role: m.role, parts: [
+  ...(m.att || []).map(a => a.data ? {inlineData: {mimeType: a.mime, data: a.data}} : {text: `Isi file ${a.name}:\n${a.text}`}),
+  ...(m.text ? [{text: m.text}] : [])
+]});
+
+async function send() {
+  const text = $("input").value.trim();
+  if (busy || (!text && !files.length)) return;
+  busy = true;
+  const c = chat, user = {role: "user", text, att: files};
+  files = [];
+  $("input").value = "";
+  $("input").style.height = "auto";
+  renderChips();
+  c.msgs.push(user);
+  render();
+  $("chat").append(el("div", "msg", "StyuGpt sedang mengetik…"));
+  $("chat").scrollTop = $("chat").scrollHeight;
+  try {
+    const r = await fetch(WORKER_URL, {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({contents: c.msgs.slice(-21).map(toApi)})
+    });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error?.message || j.error || r.status);
+    const out = j.candidates?.[0]?.content?.parts?.filter(p => !p.thought).map(p => p.text || "").join("");
+    if (!out) throw new Error("Jawaban kosong, coba ulangi.");
+    c.msgs.push({role: "model", text: out});
+    c.title ||= (text || user.att[0].name).slice(0, 40);
+    await store("readwrite", s => s.put(c)).catch(() => alert("Riwayat gagal disimpan."));
+  } catch (e) {
+    c.msgs.pop();
+    files = user.att;
+    $("input").value = text;
+    renderChips();
+    alert("Gagal: " + e.message);
+  }
+  busy = false;
+  render();
+  renderList();
+}
+
+$("send").onclick = send;
+$("input").onkeydown = e => {
+  if (e.key === "Enter" && !e.shiftKey && !matchMedia("(pointer:coarse)").matches) { e.preventDefault(); send(); }
+};
+$("input").oninput = e => { e.target.style.height = "auto"; e.target.style.height = e.target.scrollHeight + "px"; };
+$("bPhoto").onclick = () => $("photo").click();
+$("bFile").onclick = () => $("file").click();
+$("photo").onchange = $("file").onchange = e => addFiles(e.target);
+$("new").onclick = () => {
+  if (busy) return;
+  chat = newChat(); files = [];
+  renderChips(); render(); renderList();
+  $("side").classList.remove("open");
+};
+$("menu").onclick = () => $("side").classList.toggle("open");
+$("chat").onclick = () => $("side").classList.remove("open");
+render();
+renderList();
+</script>
+</body>
+</html>
